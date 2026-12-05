@@ -1,11 +1,12 @@
 /* Визуальный стиль заимствован из RISC-V International (riscv.org) и совпадает с основным
    веб-приложением проекта (frontend/src/styles/app.css): контрастные тёмные заголовки на светлом фоне,
    жёлтый акцент #f3bf4f для кнопок, ползунков и плашек, карточная сетка с реакцией на наведение,
-   строгая рубленая типографика. Блоки фильтра, карточек и пагинации перенесены без изменений;
-   лента, добавление и вход в нативное приложение гостя не входят, поэтому их стилей здесь нет. */
+   строгая рубленая типографика. Лента и нижняя навигация перенесены из ЛР5,
+   фильтр и карточки адаптированы для плитки с поиском по изображению. */
 :root {
-  --app-max-width: 1100px;
-  --grid-columns: 3;
+  --app-max-width: 960px;
+  --navigation-height: 82px;
+  --grid-columns: 4;
   --grid-gap: 16px;
   --color-text: #292a34;
   --color-accent: #f3bf4f;
@@ -59,10 +60,27 @@ h1, h2 { line-height: 1.2; }
   border: 0;
 }
 
-/* Окно нативного приложения: страница на всю ширину окна Tauri, содержимое по центру */
-.phone { min-height: 100vh; background: var(--color-page); }
+/* Вертикальный экран приложения */
+.phone {
+  display: grid;
+  width: min(100%, var(--app-max-width));
+  height: 100vh;
+  height: 100dvh;
+  margin: 0 auto;
+  grid-template-rows: minmax(0, 1fr) auto;
+  overflow: hidden;
+  background: var(--color-surface);
+}
 
-.page-view { position: relative; }
+.page-view {
+  position: relative;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.plain-page { background: #f4f4f5; }
 
 .page-content {
   width: min(100%, var(--app-max-width));
@@ -82,6 +100,333 @@ h1, h2 { line-height: 1.2; }
   color: var(--color-title);
   font-size: 31px;
   font-weight: 750;
+}
+
+/* Нижняя навигация (Nav из React-Bootstrap) */
+.bottom-navigation {
+  display: flex;
+  position: relative;
+  z-index: 5;
+  width: 100%;
+  min-height: calc(var(--navigation-height) + env(safe-area-inset-bottom, 0px));
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  border-top: 1px solid #ededf0;
+  background: #fff;
+}
+
+.bottom-navigation__container {
+  display: flex;
+  width: 100%;
+  height: var(--navigation-height);
+  align-items: center;
+  justify-content: space-around;
+}
+
+.bottom-navigation__link {
+  display: grid;
+  gap: 3px;
+  min-width: 72px;
+  padding: 5px;
+  color: #a4a5b1;
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: center;
+  text-decoration: none;
+  transition: color .2s ease;
+}
+
+.bottom-navigation__link:hover,
+.bottom-navigation__link:focus,
+.bottom-navigation__link.active { color: var(--color-accent); }
+
+/* Добавление и вход недоступны гостю в нативном приложении */
+.bottom-navigation__link.disabled {
+  color: var(--color-disabled);
+  cursor: not-allowed;
+}
+
+.bottom-navigation__icon {
+  width: 29px;
+  height: 29px;
+  margin: 0 auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.bottom-navigation__icon-fill {
+  fill: currentColor;
+  stroke: none;
+}
+
+/* Лента инструкций */
+.feed-page {
+  overflow: hidden;
+  background: #111;
+  color: #fff;
+}
+
+.feed-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.feed-shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(5, 8, 26, .03), rgba(5, 8, 26, .12) 48%, rgba(4, 5, 10, .92));
+}
+
+.feed-content {
+  display: flex;
+  position: relative;
+  z-index: 1;
+  height: 100%;
+  min-height: 0;
+  padding: 24px 26px 28px;
+  flex-direction: column;
+}
+
+.feed-progress {
+  height: 4px;
+  margin-bottom: 18px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: rgba(36, 49, 100, .18);
+}
+
+/* Заполнение полосы показывает прогресс воспроизведения видео */
+.feed-progress__value {
+  display: block;
+  height: 100%;
+  transform-origin: left;
+  background: var(--color-accent);
+}
+
+.feed-eyebrow {
+  margin: 0;
+  color: #243164;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.feed-eyebrow span {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 10px;
+  border-radius: 50%;
+  background: var(--color-accent);
+}
+
+/* Порядковый номер команды в сессии ленты из Redis */
+.feed-position {
+  margin-left: 10px;
+  color: var(--color-muted);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.feed-information {
+  display: grid;
+  margin-top: auto;
+  grid-template-columns: minmax(0, 1fr) 94px;
+  gap: 16px;
+  align-items: end;
+}
+
+.feed-properties {
+  display: grid;
+  width: 100%;
+  gap: 5px;
+  margin: 0;
+}
+
+.feed-properties div {
+  padding: 6px 8px;
+  border-radius: 12px;
+  background: var(--color-accent);
+  color: var(--color-accent-text);
+  text-align: center;
+}
+
+.feed-properties dd {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+/* Описание раскрывается, если оно занимает больше двух строк. */
+.feed-description {
+  display: block;
+  min-width: 0;
+  position: relative;
+  max-height: 50vh;
+  padding: 0;
+  margin: 0;
+  overflow-y: auto;
+  border: 0;
+  background: transparent;
+  color: #ececf1;
+  font-size: 17px;
+  line-height: 1.45;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.feed-description-probe {
+  position: absolute;
+  top: 0;
+  inset-inline: 0;
+  max-height: 2lh;
+  overflow: hidden;
+  visibility: hidden;
+}
+
+.feed-description-collapsed {
+  display: flex;
+  align-items: flex-end;
+}
+
+.feed-description-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.feed-description-toggle {
+  flex: none;
+  padding: 0;
+  margin-left: 5px;
+  border: 0;
+  background: transparent;
+  color: var(--color-accent);
+  cursor: pointer;
+}
+
+.feed-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.feed-actions .feed-like { width: 100%; }
+
+.feed-next {
+  display: grid;
+  width: 54px;
+  height: 54px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--color-accent);
+  color: var(--color-accent-text);
+  transition: filter .2s ease;
+}
+
+.feed-next:hover {
+  color: var(--color-accent-text);
+  filter: brightness(.94);
+}
+
+.feed-next svg {
+  width: 28px;
+  height: 28px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.button {
+  border: 0;
+  border-radius: 28px;
+  cursor: pointer;
+  font-weight: 800;
+  text-align: center;
+  text-decoration: none;
+  transition: filter .2s ease;
+}
+
+.primary-action {
+  display: block;
+  width: 100%;
+  padding: 16px;
+  background: var(--color-accent);
+  color: var(--color-accent-text);
+}
+
+.primary-action:hover {
+  color: var(--color-accent-text);
+  filter: brightness(.94);
+}
+
+.feed-like {
+  min-width: 60px;
+  color: #fff;
+  text-align: center;
+}
+
+.feed-like svg {
+  display: block;
+  width: 39px;
+  height: 39px;
+  margin: 0 auto 1px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.feed-like small { font-size: 14px; }
+
+/* Сообщения об ошибках */
+.status-page {
+  display: grid;
+  padding: 32px 28px;
+  align-content: center;
+  gap: 12px;
+  text-align: center;
+}
+
+.status-page h1,
+.status-page p { margin: 0; }
+.status-page h1 { font-size: 2em; font-weight: 700; }
+.status-page .primary-action {
+  justify-self: center;
+  margin-top: 8px;
+  padding: 8px 16px;
+  border-radius: 12px;
+  background: var(--color-accent);
+  color: var(--color-accent-text);
+  text-decoration: none;
+}
+
+/* Ошибка загрузки порции показывается поверх ленты, не скрывая саму команду */
+.feed-error {
+  position: absolute;
+  z-index: 4;
+  top: 16px;
+  right: 16px;
+  left: 16px;
+  padding: 10px 12px;
+  margin: 0;
+  border-radius: 12px;
+  background: rgba(255, 240, 240, .96);
+  color: #8f2020;
+  font-size: 14px;
+  text-align: center;
 }
 
 .form-error {
@@ -418,8 +763,6 @@ h1, h2 { line-height: 1.2; }
 
 .panel__file span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.panel__note { margin: 0; color: var(--color-muted); font-size: 13px; }
-
 .preview-image {
   width: 44px;
   height: 44px;
@@ -450,8 +793,6 @@ h1, h2 { line-height: 1.2; }
 .results-header h2 { margin: 0; color: var(--color-title); font-size: 16px; font-weight: 700; }
 .results-header__meta { color: var(--color-muted); font-size: 14px; }
 
-.similarity { margin-top: 6px; color: #2f7d4f; font-size: 13px; font-weight: 600; }
-
 .card-more {
   display: inline-block;
   margin-top: 8px;
@@ -461,55 +802,26 @@ h1, h2 { line-height: 1.2; }
   text-decoration: none;
 }
 
-/* Страница «Подробнее» */
-.detail-toolbar { display: flex; gap: 12px; align-items: center; margin-bottom: 18px; }
-
-.toolbar-button {
-  padding: 6px 14px;
-  border: 1px solid #d3d4db;
-  border-radius: 8px;
-  background: #fff;
-  color: var(--color-text);
-  font-size: 14px;
-  font-weight: 600;
-  text-decoration: none;
+/* Адаптивность плитки: от одной до четырёх колонок */
+@media (max-width: 991px) {
+  :root { --grid-columns: 3; }
 }
 
-.toolbar-button:hover { background: var(--color-surface); }
-.toolbar-crumb { color: var(--color-muted); font-size: 14px; }
-
-.detail {
-  display: grid;
-  grid-template-columns: minmax(0, 360px) minmax(0, 1fr);
-  gap: 28px;
-  padding: 20px;
-  background: #fff;
-  box-shadow: 0 1px 3px rgba(32, 35, 63, .08);
+@media (max-width: 720px) {
+  .panels { grid-template-columns: 1fr; }
 }
 
-.detail img { display: block; width: 100%; background: var(--color-surface); }
-
-.detail__head { display: flex; align-items: baseline; justify-content: space-between; }
-.detail h1 { margin: 0 0 12px; color: var(--color-title); }
-.detail__head span { color: var(--color-muted); }
-
-.detail-properties { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0 0 16px; }
-
-.detail-properties > div { padding: 10px 14px; background: var(--color-surface); }
-.detail-properties dt { color: var(--color-muted); font-size: 13px; font-weight: 400; }
-.detail-properties dd { margin: 0; font-size: 20px; font-weight: 700; }
-
-.description-en { color: var(--color-muted); font-style: italic; }
-
-/* Адаптивность окна: 3 колонки карточек, 2 — до 900px, 1 — до 560px */
-@media (max-width: 900px) {
-  :root { --grid-columns: 2; }
-  .panels, .detail { grid-template-columns: 1fr; }
-}
-
-@media (max-width: 560px) {
-  :root { --grid-columns: 1; }
+@media (max-width: 575px) {
+  :root { --grid-columns: 2; --grid-gap: 12px; }
   .page-content { padding: 20px 16px; }
+}
+
+@media (max-width: 359px) {
+  :root { --grid-columns: 1; }
+}
+
+@media (min-width: 576px) {
+  .feed-video { object-fit: contain; }
 }
 
 @media (prefers-reduced-motion: reduce) {

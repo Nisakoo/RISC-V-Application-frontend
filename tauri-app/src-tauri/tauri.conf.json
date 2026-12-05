@@ -20,7 +20,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; img-src 'self' http://10.227.163.200:9000 http://10.227.163.200:8080 data: blob:; connect-src 'self' ipc: http://ipc.localhost http://10.227.163.200:8080 http://10.227.163.200:9000 https://huggingface.co https://*.huggingface.co https://*.hf.co https://cdn.jsdelivr.net data: blob:; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'"
+      "csp": "default-src 'self'; img-src 'self' http://10.227.163.200:3001 data: blob:; media-src 'self' http://10.227.163.200:3001; connect-src 'self' ipc: http://ipc.localhost http://10.227.163.200:3001 https://huggingface.co https://*.huggingface.co https://*.hf.co https://cdn.jsdelivr.net data: blob:; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'"
     },
     "withGlobalTauri": true
   },

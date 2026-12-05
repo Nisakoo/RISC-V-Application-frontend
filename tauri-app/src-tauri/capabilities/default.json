@@ -11,10 +11,7 @@
       "identifier": "http:default",
       "allow": [
         {
-          "url": "http://10.227.163.200:8080/**"
-        },
-        {
-          "url": "http://10.227.163.200:9000/**"
+          "url": "http://10.227.163.200:3001/**"
         },
         {
           "url": "https://huggingface.co/**"

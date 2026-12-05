@@ -1,8 +1,7 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
-// Адреса прокси для режима npm run dev во вкладке браузера; в Tauri-сборке прокси нет,
-// адреса задаёт src/target_config.ts
+// Прокси для запуска во вкладке браузера. Окно Tauri использует прокси на отдельном порту.
 export default defineConfig({
   plugins: [react()],
   // Фиксированный порт: его же указывает devUrl в src-tauri/tauri.conf.json

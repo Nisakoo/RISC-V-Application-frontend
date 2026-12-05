@@ -1,7 +1,8 @@
-import { dest_api, dest_img } from './target_config'
+import { getFeedSession, setFeedSession } from './modules/feedSession'
+import { dest_api } from './target_config'
 
 // Команда RISC-V из ответа API (поля совпадают с JSON бэкенда)
-export interface Command {
+export interface RiscVCommand {
   id: number
   mnemonic: string
   description: string
@@ -9,6 +10,7 @@ export interface Command {
   operand_count: number
   length_bits: number
   image_url: string
+  video_url: string
   like_count: number
 }
 
@@ -16,18 +18,22 @@ export interface Command {
 export const PAGE_LIMIT = 12
 
 // Страница списка команд: GET /api/riscv_commands
-export interface CommandPage {
+export interface RiscVCommandPage {
   total: number
-  data: Command[]
+  data: RiscVCommand[]
 }
 
-// Ссылки на изображения приходят с адресом MinIO для браузера (localhost) или относительными:
-// в Tauri они заменяются на адрес ноутбука в локальной сети
-export const mediaUrl = (url: string): string => {
-  if (!url) return `${dest_api}/defaults/image.svg`
-  if (url.startsWith('/')) return dest_api + url
-  const { pathname } = new URL(url)
-  return dest_img + pathname
+export interface RiscVCommandFeed extends RiscVCommand {
+  next_id: number
+}
+
+export interface FeedBatchItem extends RiscVCommand {
+  position: number
+}
+
+export interface FeedBatch {
+  session_id: string
+  items: FeedBatchItem[]
 }
 
 // Плагин cors-fetch не передаёт ошибку Rust в fetch: запрос просто не завершается, а ошибка попадает в
@@ -44,12 +50,12 @@ const request = async (url: string): Promise<Response> => {
     return await fetch(url, { signal: AbortSignal.timeout(10000) })
   } catch {
     const reason = lastRejection ? ` Причина: ${lastRejection}` : ''
-    throw new Error(`Нет связи с бэкендом (${dest_api || 'прокси Vite'}). Проверьте сеть ZeroTier и запущенный backend.${reason}`)
+    throw new Error(`Нет связи с API через ${dest_api || 'прокси Vite'}. Проверьте, что запущены прокси и бэкенд.${reason}`)
   }
 }
 
 // Фильтрация и пагинация выполняются на бэкенде: загружается одна страница списка
-export const getCommands = async (minOperands: number, maxOperands: number, page: number): Promise<CommandPage> => {
+export const getCommands = async (minOperands: number, maxOperands: number, page: number): Promise<RiscVCommandPage> => {
   const query = new URLSearchParams({
     min_operands: String(minOperands),
     max_operands: String(maxOperands),
@@ -61,13 +67,23 @@ export const getCommands = async (minOperands: number, maxOperands: number, page
   return response.json()
 }
 
-// Изображение по умолчанию, если объект в MinIO недоступен
-export const defaultImage = (): string => `${dest_api}/defaults/image.svg`
-
-// Подробнее: лента без next возвращает указанную опубликованную команду
-export const getCommand = async (id: number): Promise<Command> => {
-  const response = await request(`${dest_api}/api/riscv_commands/feed?${new URLSearchParams({ id: String(id) })}`)
+// Лента без id возвращает первую команду, с id — указанную и идентификатор следующей.
+export const getRiscVCommandFeed = async (id: number | null): Promise<RiscVCommandFeed> => {
+  const query = id === null ? '' : `?id=${id}`
+  const response = await request(`${dest_api}/api/riscv_commands/feed${query}`)
   if (response.status === 404) throw new Error('Команда не найдена.')
   if (!response.ok) throw new Error('Не удалось загрузить команду.')
   return response.json()
+}
+
+export const getRiscVCommandFeedBatch = async (refresh = false, sessionId = getFeedSession()): Promise<FeedBatch> => {
+  const query = new URLSearchParams()
+  if (sessionId) query.set('session_id', sessionId)
+  if (refresh) query.set('refresh', 'true')
+
+  const response = await request(`${dest_api}/api/riscv_commands/feed/batch?${query}`)
+  if (!response.ok) throw new Error('Не удалось загрузить порцию ленты.')
+  const batch: FeedBatch = await response.json()
+  setFeedSession(batch.session_id)
+  return batch
 }

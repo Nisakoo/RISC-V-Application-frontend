@@ -1,20 +1,31 @@
-import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { useState } from 'react'
+import { HashRouter, Navigate, Route, Routes, useParams } from 'react-router-dom'
 
-import { CommandDetailPage } from './pages/CommandDetailPage'
-import { CommandListPage } from './pages/CommandListPage'
+import { AppLayout } from './AppLayout'
+import { ROUTES, feedURL } from './Routes'
+import type { FeedBatch } from './api'
+import { RiscVCommandsFeedPage } from './pages/RiscVCommandsFeedPage'
+import { RiscVCommandsGridPage } from './pages/RiscVCommandsGridPage'
 
-// Две страницы гостя: список команд и «Подробнее».
-// HashRouter не требует сервера: в собранном приложении Tauri страницы отдаются из файлов.
+const RedirectToCommand = () => {
+  const { id = '' } = useParams()
+  return <Navigate to={feedURL(id)} replace />
+}
+
+// Порция ленты сохраняется при переходе на плитку, маршруты работают и в собранном приложении.
 export default function App() {
+  const [batch, setBatch] = useState<FeedBatch | null>()
+
   return (
     <HashRouter>
-      <div className="phone">
-        <Routes>
-          <Route path="/" element={<CommandListPage />} />
-          <Route path="/commands/:id" element={<CommandDetailPage />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </div>
+      <Routes>
+        <Route element={<AppLayout />}>
+          <Route path={ROUTES.FEED} element={<RiscVCommandsFeedPage batch={batch} onBatchChange={setBatch} />} />
+          <Route path={ROUTES.GRID} element={<RiscVCommandsGridPage />} />
+          <Route path="/commands/:id" element={<RedirectToCommand />} />
+          <Route path="*" element={<Navigate to={ROUTES.FEED} replace />} />
+        </Route>
+      </Routes>
     </HashRouter>
   )
 }

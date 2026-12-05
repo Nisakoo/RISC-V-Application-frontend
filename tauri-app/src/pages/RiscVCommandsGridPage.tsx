@@ -1,19 +1,34 @@
 import { ChangeEvent, useEffect, useRef, useState } from 'react'
-import { Button, ProgressBar, Spinner } from 'react-bootstrap'
+import { Button, ProgressBar } from 'react-bootstrap'
+import { useSearchParams } from 'react-router-dom'
 
-import { Command, PAGE_LIMIT, getCommands } from '../api'
-import { CommandCard } from '../components/CommandCard'
+import { RiscVCommand, PAGE_LIMIT, getCommands } from '../api'
+import { RiscVCommandCard } from '../components/RiscVCommandCard'
+import { LoadingIndicator } from '../components/LoadingIndicator'
 import { OPERAND_COUNT_MAX, OPERAND_COUNT_MIN, OperandRange, OperandRangeFilter } from '../components/OperandRangeFilter'
 import { Pagination } from '../components/Pagination'
 import { useCommandSearch } from '../hooks/useCommandSearch'
+import { useDocumentTitle } from '../hooks/useDocumentTitle'
 
-// Страница «Список команд»: фильтр по операндам и пагинация (на бэкенде),
+const operandCountParameter = (value: string | null, fallback: number): number => {
+  if (value === null || !/^\d+$/.test(value)) return fallback
+  const count = Number(value)
+  return count >= OPERAND_COUNT_MIN && count <= OPERAND_COUNT_MAX ? count : fallback
+}
+
+// Страница «Плитка»: фильтр по операндам и пагинация (на бэкенде),
 // поиск похожих карточек по изображению — только среди карточек текущей страницы
-export function CommandListPage() {
-  const [range, setRange] = useState<OperandRange>({ min_operands: OPERAND_COUNT_MIN, max_operands: OPERAND_COUNT_MAX })
-  const [page, setPage] = useState(1)
+export function RiscVCommandsGridPage() {
+  useDocumentTitle('Команды · RISC-V')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const minimum = operandCountParameter(searchParams.get('min_operands'), OPERAND_COUNT_MIN)
+  const maximum = operandCountParameter(searchParams.get('max_operands'), OPERAND_COUNT_MAX)
+  const minOperands = Math.min(minimum, maximum)
+  const maxOperands = Math.max(minimum, maximum)
+  const pageParameter = searchParams.get('page') ?? ''
+  const page = /^[1-9]\d{0,6}$/.test(pageParameter) ? Number(pageParameter) : 1
   const [total, setTotal] = useState(0)
-  const [commands, setCommands] = useState<Command[]>([])
+  const [commands, setCommands] = useState<RiscVCommand[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [reloads, setReloads] = useState(0)
@@ -22,7 +37,7 @@ export function CommandListPage() {
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   // В поиск передаются только команды загруженной страницы
-  const { items, ready, progress, error: searchError, isSearching, searchByImage, resetSearch } =
+  const { items, ready, canSearch, progress, error: searchError, searchPending, hasSearchResults, searchByImage, resetSearch } =
     useCommandSearch(commands)
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_LIMIT))
@@ -32,7 +47,8 @@ export function CommandListPage() {
     let actual = true
     setLoading(true)
     setError('')
-    getCommands(range.min_operands, range.max_operands, page)
+    resetSearch()
+    getCommands(minOperands, maxOperands, page)
       .then((result) => {
         if (!actual) return
         setCommands(result.data)
@@ -43,7 +59,13 @@ export function CommandListPage() {
     return () => {
       actual = false
     }
-  }, [range, page, reloads])
+  }, [minOperands, maxOperands, page, reloads, resetSearch])
+
+  useEffect(() => {
+    return () => {
+      if (preview) URL.revokeObjectURL(preview)
+    }
+  }, [preview])
 
   // Результат поиска относится к одной странице, поэтому при её смене сбрасывается вместе с файлом
   const clearFile = () => {
@@ -55,13 +77,16 @@ export function CommandListPage() {
 
   const handleFilter = (next: OperandRange) => {
     clearFile()
-    setPage(1)
-    setRange(next)
+    setSearchParams({ min_operands: String(next.min_operands), max_operands: String(next.max_operands) })
   }
 
   const handlePageChange = (next: number) => {
     clearFile()
-    setPage(next)
+    setSearchParams({
+      min_operands: String(minOperands),
+      max_operands: String(maxOperands),
+      page: String(next),
+    })
   }
 
   const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
@@ -76,7 +101,7 @@ export function CommandListPage() {
     <main className="page-view">
       <section className="page-content">
         <header className="page-header">
-          <h1>Список команд</h1>
+          <h1>Команды RISC-V</h1>
           <Button variant="outline-dark" size="sm" onClick={() => setReloads((count) => count + 1)}>
             Обновить
           </Button>
@@ -85,8 +110,8 @@ export function CommandListPage() {
         <div className="panels">
           <section className="panel" aria-label="Фильтрация">
             <OperandRangeFilter
-              key={`${range.min_operands}-${range.max_operands}`}
-              range={range}
+              key={`${minOperands}-${maxOperands}`}
+              range={{ min_operands: minOperands, max_operands: maxOperands }}
               onSubmit={handleFilter}
             />
           </section>
@@ -104,8 +129,12 @@ export function CommandListPage() {
               <Button variant="outline-dark" onClick={() => fileInputRef.current?.click()}>
                 Выбрать файл
               </Button>
-              <Button variant="riscv" onClick={() => file && searchByImage(file)} disabled={!ready || !file}>
-                {ready ? 'Найти похожие' : 'Загрузка нейросети…'}
+              <Button
+                variant="riscv"
+                onClick={() => file && searchByImage(file)}
+                disabled={!canSearch || !file || loading || !!error || searchPending}
+              >
+                {!ready ? 'Загрузка нейросети…' : searchPending ? 'Идёт поиск…' : 'Найти похожие'}
               </Button>
             </div>
             {!ready && <ProgressBar now={progress} label={`${Math.round(progress)}%`} animated />}
@@ -125,9 +154,9 @@ export function CommandListPage() {
         {error && <p className="form-error" role="alert">{error}</p>}
 
         <div className="results-header">
-          <h2>{isSearching ? 'Результаты поиска' : 'Каталог команд'}</h2>
-          {isSearching ? (
-            <button type="button" className="link-button" onClick={() => { setFile(null); setPreview(null); resetSearch() }}>
+          <h2>{hasSearchResults ? 'Результаты поиска' : 'Каталог команд'}</h2>
+          {hasSearchResults ? (
+            <button type="button" className="link-button" onClick={clearFile}>
               Весь каталог
             </button>
           ) : (
@@ -135,16 +164,16 @@ export function CommandListPage() {
           )}
         </div>
 
-        {loading && <div className="loading-indicator"><Spinner animation="border" role="status" /></div>}
+        {loading && <LoadingIndicator />}
 
-        {!loading && (
+        {!loading && !error && (
           <div className="instruction-grid">
             {items.map((command) => (
-              <CommandCard key={command.id} command={command} />
+              <RiscVCommandCard key={command.id} riscvCommand={command} />
             ))}
-            {!error && items.length === 0 && (
+            {items.length === 0 && (
               <p className="instruction-empty">
-                {isSearching ? 'Похожих команд на этой странице не найдено.' : 'Для выбранного диапазона команд нет.'}
+                {hasSearchResults ? 'Похожих команд на этой странице не найдено.' : 'Для выбранного диапазона команд нет.'}
               </p>
             )}
           </div>

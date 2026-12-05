@@ -39,7 +39,7 @@ class SiglipService {
 }
 
 self.addEventListener('message', async (event: MessageEvent) => {
-  const { type, data } = event.data
+  const { type, data, requestId } = event.data
 
   try {
     // Загрузка нейросети
@@ -53,21 +53,20 @@ self.addEventListener('message', async (event: MessageEvent) => {
     // Эмбеддинги английских описаний: все описания разом
     if (type === 'texts') {
       await SiglipService.init()
-      const items: { id: number; description_en: string }[] = data
-      const embeddings: Record<number, number[]> = {}
+      const descriptions: string[] = data
 
       const text_inputs = await SiglipService.tokenizer(
-        items.map((item) => item.description_en),
+        descriptions,
         // max_length нужен для одинаковой длины
         { padding: 'max_length', truncation: true },
       )
       const { pooler_output: textOutput } = await SiglipService.textModel(text_inputs)
 
       const embeddingSize = textOutput.dims[1]
-      for (let i = 0; i < items.length; i++) {
+      const embeddings = descriptions.map((description, i) => {
         const textVector = textOutput.data.slice(i * embeddingSize, (i + 1) * embeddingSize)
-        embeddings[items[i].id] = Array.from(textVector as ArrayLike<number>)
-      }
+        return [description, Array.from(textVector as ArrayLike<number>)]
+      })
 
       self.postMessage({ type: 'text_embeddings_ready', data: embeddings })
     }
@@ -76,16 +75,19 @@ self.addEventListener('message', async (event: MessageEvent) => {
     if (type === 'image') {
       await SiglipService.init()
       const imageUrl = URL.createObjectURL(data)
-      // RawImage нужен, чтобы процессор не принял картинку за текст
-      const image = await RawImage.read(imageUrl)
-      const imageInputs = await SiglipService.processor(image)
-      const { pooler_output } = await SiglipService.visionModel(imageInputs)
+      try {
+        // RawImage нужен, чтобы процессор не принял картинку за текст
+        const image = await RawImage.read(imageUrl)
+        const imageInputs = await SiglipService.processor(image)
+        const { pooler_output } = await SiglipService.visionModel(imageInputs)
 
-      self.postMessage({ type: 'image_embedding_ready', data: Array.from(pooler_output.data as ArrayLike<number>) })
-      URL.revokeObjectURL(imageUrl)
+        self.postMessage({ type: 'image_embedding_ready', requestId, data: Array.from(pooler_output.data as ArrayLike<number>) })
+      } finally {
+        URL.revokeObjectURL(imageUrl)
+      }
     }
   } catch (error) {
     console.error(error)
-    self.postMessage({ type: 'error', data: String(error) })
+    self.postMessage({ type: 'error', requestId, data: String(error) })
   }
 })

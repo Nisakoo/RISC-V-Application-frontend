@@ -8,6 +8,7 @@ import { VitePWA } from 'vite-plugin-pwa'
 // Для GitHub Pages приложение лежит в подкаталоге репозитория (VITE_BASE=/RISC-V-Application-frontend/),
 // локально и в dev-режиме базовый путь остаётся корневым
 const base = process.env.VITE_BASE || '/'
+const tauriProxy = process.env.RISCV_TAURI_PROXY === '1'
 
 // vite-plugin-mkcert не подключён: он вызывает Go-версию mkcert (-CAROOT) и падает на npm-версии
 // из методички. HTTPS настраивается файлами cert.key и cert.crt через server.https.
@@ -16,7 +17,9 @@ const base = process.env.VITE_BASE || '/'
 
 export default defineConfig({
   base,
-  plugins: [
+  appType: tauriProxy ? 'custom' : 'spa',
+  optimizeDeps: tauriProxy ? { noDiscovery: true } : undefined,
+  plugins: tauriProxy ? [] : [
     react(),
     VitePWA({
       registerType: 'autoUpdate',
@@ -41,17 +44,21 @@ export default defineConfig({
     }),
   ],
   server: {
-    port: 3000,
+    port: tauriProxy ? 3001 : 3000,
     strictPort: true,
-    // Доступ с телефона по IP-адресу ноутбука в локальной сети
-    host: true,
-    https: {
+    // Веб-прокси доступен по Wi-Fi, прокси Tauri слушает только адрес ZeroTier.
+    host: tauriProxy ? '10.227.163.200' : true,
+    https: tauriProxy ? undefined : {
       key: fs.readFileSync(path.resolve(__dirname, 'cert.key')),
       cert: fs.readFileSync(path.resolve(__dirname, 'cert.crt')),
     },
     proxy: {
       // Запросы к API идут через Vite (реверс-прокси), поэтому браузер не делает CORS-запросы
       '/api': {
+        target: 'http://localhost:8080',
+        changeOrigin: true,
+      },
+      '/defaults': {
         target: 'http://localhost:8080',
         changeOrigin: true,
       },

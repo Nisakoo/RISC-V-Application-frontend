@@ -1,32 +1,34 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
-import type { Command } from '../api'
+import type { RiscVCommand } from '../api'
 import { cosineSimilarity } from '../modules/math'
 import { SIMILARITY_THRESHOLD, TOP_K } from '../search_config'
 
 // Команда списка с оценкой сходства с загруженным изображением
-export interface ProcessedCommand extends Command {
+interface ProcessedCommand extends RiscVCommand {
   score: number
 }
 
-export const useCommandSearch = (commands: Command[]) => {
-  const [embeddings, setEmbeddings] = useState<Record<number, number[]>>({})
+export const useCommandSearch = (commands: RiscVCommand[]) => {
+  const [embeddings, setEmbeddings] = useState<Map<string, number[]>>(new Map())
   const [imageEmbedding, setImageEmbedding] = useState<number[] | null>(null)
   const [ready, setReady] = useState(false)
   const [progress, setProgress] = useState(0)
   const [error, setError] = useState('')
+  const [searchPending, setSearchPending] = useState(false)
 
   const workerRef = useRef<Worker | null>(null)
-  // Идентификаторы, для которых описания уже отправлены в воркер
-  const requestedRef = useRef<Set<number>>(new Set())
+  const requestedRef = useRef(new Set<string>())
+  const imageRequest = useRef(0)
 
   // 1. Воркер с моделью создаётся один раз и сразу начинает загрузку нейросети
   useEffect(() => {
     const worker = new Worker(new URL('../workers/search.worker.ts', import.meta.url), { type: 'module' })
     workerRef.current = worker
+    requestedRef.current.clear()
 
     worker.onmessage = (e) => {
-      const { type, data } = e.data
+      const { type, data, requestId } = e.data
       switch (type) {
         case 'progress':
           if (data.status === 'progress') setProgress(data.progress)
@@ -35,12 +37,17 @@ export const useCommandSearch = (commands: Command[]) => {
           setReady(true)
           break
         case 'text_embeddings_ready':
-          setEmbeddings((previous) => ({ ...previous, ...data }))
+          setEmbeddings((previous) => new Map([...previous, ...data]))
           break
         case 'image_embedding_ready':
-          setImageEmbedding(data)
+          if (requestId === imageRequest.current) {
+            setImageEmbedding(data)
+            setSearchPending(false)
+          }
           break
         case 'error':
+          if (requestId !== undefined && requestId !== imageRequest.current) break
+          setSearchPending(false)
           setError('Не удалось выполнить поиск по изображению.')
           break
       }
@@ -50,15 +57,13 @@ export const useCommandSearch = (commands: Command[]) => {
     return () => worker.terminate()
   }, [])
 
-  // 2. Эмбеддинги описаний считаются только для новых команд с английским описанием
+  // 2. Ключом служит описание, чтобы изменения в БД учитывались и для уже просмотренных команд.
   useEffect(() => {
-    const fresh = commands.filter((command) => command.description_en && !requestedRef.current.has(command.id))
+    const descriptions = new Set(commands.flatMap(({ description_en }) => description_en ? [description_en] : []))
+    const fresh = [...descriptions].filter((description) => !requestedRef.current.has(description))
     if (fresh.length === 0) return
-    fresh.forEach((command) => requestedRef.current.add(command.id))
-    workerRef.current?.postMessage({
-      type: 'texts',
-      data: fresh.map((command) => ({ id: command.id, description_en: command.description_en })),
-    })
+    fresh.forEach((description) => requestedRef.current.add(description))
+    workerRef.current?.postMessage({ type: 'texts', data: fresh })
   }, [commands])
 
   // 3. Ранжирование: сходство изображения с описаниями, порог, сортировка и TopK
@@ -66,18 +71,29 @@ export const useCommandSearch = (commands: Command[]) => {
     if (!imageEmbedding) return commands.map((command) => ({ ...command, score: 0 }))
 
     return commands
-      .filter((command) => embeddings[command.id])
-      .map((command) => ({ ...command, score: cosineSimilarity(imageEmbedding, embeddings[command.id]) }))
+      .flatMap((command) => {
+        const embedding = embeddings.get(command.description_en ?? '')
+        return embedding ? [{ ...command, score: cosineSimilarity(imageEmbedding, embedding) }] : []
+      })
       .filter((command) => command.score > SIMILARITY_THRESHOLD)
       .sort((a, b) => b.score - a.score)
       .slice(0, TOP_K)
   }, [commands, embeddings, imageEmbedding])
 
   const searchByImage = (file: File) => {
-    workerRef.current?.postMessage({ type: 'image', data: file })
+    setError('')
+    setSearchPending(true)
+    workerRef.current?.postMessage({ type: 'image', data: file, requestId: ++imageRequest.current })
   }
 
-  const resetSearch = () => setImageEmbedding(null)
+  const resetSearch = useCallback(() => {
+    imageRequest.current += 1
+    setImageEmbedding(null)
+    setSearchPending(false)
+  }, [])
 
-  return { items, ready, progress, error, isSearching: imageEmbedding !== null, searchByImage, resetSearch }
+  const canSearch = ready && commands.length > 0 &&
+    commands.every(({ description_en }) => !description_en || embeddings.has(description_en))
+
+  return { items, ready, canSearch, progress, error, searchPending, hasSearchResults: imageEmbedding !== null, searchByImage, resetSearch }
 }
