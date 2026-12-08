@@ -72,7 +72,7 @@ npm run tune-search -- ../../course-docs/tutorials/CLIP/search_examples/search_b
 а `/riscv-assets` в MinIO на порту 9000. Браузеры используют отдельный HTTPS-вход Vite на порту 3000.
 
 Адрес ZeroTier можно проверить командой `zerotier-cli listnetworks`. Если он изменился, обновите его в
-`frontend/vite.config.ts`, `src/target_config.ts`, CSP (`src-tauri/tauri.conf.json`) и разрешениях
+`frontend/vite.config.ts`, `tauri-app/vite.config.ts`, `src/target_config.ts`, CSP (`src-tauri/tauri.conf.json`) и разрешениях
 (`src-tauri/capabilities/default.json`), затем пересоберите приложение.
 
 При запуске `npm run dev` во вкладке браузера работает прокси из `tauri-app/vite.config.ts`. В окне Tauri

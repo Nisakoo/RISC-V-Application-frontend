@@ -1,14 +1,19 @@
 import { ChangeEvent, useEffect, useRef, useState } from 'react'
 import { Button, ProgressBar } from 'react-bootstrap'
-import { useSearchParams } from 'react-router-dom'
+import { useLocation, useSearchParams } from 'react-router-dom'
 
 import { RiscVCommand, PAGE_LIMIT, getCommands } from '../api'
 import { RiscVCommandCard } from '../components/RiscVCommandCard'
 import { LoadingIndicator } from '../components/LoadingIndicator'
 import { OPERAND_COUNT_MAX, OPERAND_COUNT_MIN, OperandRange, OperandRangeFilter } from '../components/OperandRangeFilter'
 import { Pagination } from '../components/Pagination'
-import { useCommandSearch } from '../hooks/useCommandSearch'
+import { SiglipModel, useCommandSearch } from '../hooks/useCommandSearch'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
+
+interface Props {
+  siglip: SiglipModel
+  onSearchChange: (search: string) => void
+}
 
 const operandCountParameter = (value: string | null, fallback: number): number => {
   if (value === null || !/^\d+$/.test(value)) return fallback
@@ -18,8 +23,9 @@ const operandCountParameter = (value: string | null, fallback: number): number =
 
 // Страница «Плитка»: фильтр по операндам и пагинация (на бэкенде),
 // поиск похожих карточек по изображению — только среди карточек текущей страницы
-export function RiscVCommandsGridPage() {
+export function RiscVCommandsGridPage({ siglip, onSearchChange }: Props) {
   useDocumentTitle('Команды · RISC-V')
+  const location = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
   const minimum = operandCountParameter(searchParams.get('min_operands'), OPERAND_COUNT_MIN)
   const maximum = operandCountParameter(searchParams.get('max_operands'), OPERAND_COUNT_MAX)
@@ -37,10 +43,26 @@ export function RiscVCommandsGridPage() {
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   // В поиск передаются только команды загруженной страницы
-  const { items, ready, canSearch, progress, error: searchError, searchPending, hasSearchResults, searchByImage, resetSearch } =
-    useCommandSearch(commands)
+  const {
+    items,
+    ready,
+    canSearch,
+    progress,
+    initError,
+    error: searchError,
+    searchPending,
+    hasSearchResults,
+    searchByImage,
+    resetSearch,
+    retryInit,
+  } = useCommandSearch(commands, siglip)
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_LIMIT))
+
+  // Сохраняем параметры фильтра и страницы, чтобы возврат из «Ленты» через нижнюю панель не сбрасывал их
+  useEffect(() => {
+    onSearchChange(location.search)
+  }, [location.search, onSearchChange])
 
   // Страница загружается при смене фильтра, номера страницы или по кнопке «Обновить»
   useEffect(() => {
@@ -137,7 +159,7 @@ export function RiscVCommandsGridPage() {
                 {!ready ? 'Загрузка нейросети…' : searchPending ? 'Идёт поиск…' : 'Найти похожие'}
               </Button>
             </div>
-            {!ready && <ProgressBar now={progress} label={`${Math.round(progress)}%`} animated />}
+            {!ready && !initError && <ProgressBar now={progress} label={`${Math.round(progress)}%`} animated />}
             <div className="panel__file">
               {preview && <img src={preview} alt="Изображение для поиска" className="preview-image" />}
               <span>{file ? file.name : 'Файл не выбран'}</span>
@@ -150,6 +172,14 @@ export function RiscVCommandsGridPage() {
           </section>
         </div>
 
+        {initError && (
+          <p className="form-error d-flex justify-content-between align-items-center gap-2" role="alert">
+            <span>{initError}</span>
+            <button type="button" className="link-button" onClick={retryInit}>
+              Повторить загрузку
+            </button>
+          </p>
+        )}
         {searchError && <p className="form-error" role="alert">{searchError}</p>}
         {error && <p className="form-error" role="alert">{error}</p>}
 
@@ -179,9 +209,11 @@ export function RiscVCommandsGridPage() {
           </div>
         )}
 
-        <div className="d-flex justify-content-center">
-          <Pagination currentPage={page} totalPages={totalPages} onPageChange={handlePageChange} />
-        </div>
+        {!hasSearchResults && !loading && !error && (
+          <div className="d-flex justify-content-center">
+            <Pagination currentPage={page} totalPages={totalPages} onPageChange={handlePageChange} />
+          </div>
+        )}
       </section>
     </main>
   )

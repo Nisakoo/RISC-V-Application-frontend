@@ -5,7 +5,7 @@
   "identifier": "ru.bmstu.riscv",
   "build": {
     "frontendDist": "../dist",
-    "devUrl": "http://localhost:5173",
+    "devUrl": "http://10.227.163.200:5173",
     "beforeDevCommand": "npm run dev",
     "beforeBuildCommand": "npm run build"
   },

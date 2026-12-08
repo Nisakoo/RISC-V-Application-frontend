@@ -38,7 +38,11 @@ const NAVIGATION_ITEMS: NavigationItem[] = [
   },
 ]
 
-export const BottomNavigation: FC = () => (
+interface Props {
+  gridURL: string
+}
+
+export const BottomNavigation: FC<Props> = ({ gridURL }) => (
   <Nav as="nav" className="bottom-navigation" aria-label="Основная навигация">
     <div className="bottom-navigation__container">
       {NAVIGATION_ITEMS.map(({ route, icon, disabled }) => {
@@ -50,12 +54,13 @@ export const BottomNavigation: FC = () => (
             <span>{ROUTE_LABELS[route]}</span>
           </>
         )
+        const target = route === 'GRID' ? gridURL : ROUTES[route]
         return disabled ? (
           <Nav.Link key={route} className="bottom-navigation__link" disabled>
             {content}
           </Nav.Link>
         ) : (
-          <Nav.Link key={route} as={NavLink} to={ROUTES[route]} className="bottom-navigation__link">
+          <Nav.Link key={route} as={NavLink} to={target} className="bottom-navigation__link">
             {content}
           </Nav.Link>
         )

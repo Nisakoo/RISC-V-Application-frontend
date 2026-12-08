@@ -25,13 +25,19 @@ class SiglipService {
   static init(progress_callback?: (data: any) => void): Promise<void> {
     if (!this.loading) {
       this.loading = (async () => {
-        // q8 — квантизованная модель: баланс качества и скорости на CPU (WASM)
-        const options = { device: 'wasm', dtype: 'q8' } as const
+        try {
+          // q8 — квантизованная модель: баланс качества и скорости на CPU (WASM)
+          const options = { device: 'wasm', dtype: 'q8' } as const
 
-        this.tokenizer = await AutoTokenizer.from_pretrained(MODEL_ID, { progress_callback })
-        this.processor = await AutoProcessor.from_pretrained(MODEL_ID, { progress_callback })
-        this.textModel = await SiglipTextModel.from_pretrained(MODEL_ID, { ...options, progress_callback })
-        this.visionModel = await SiglipVisionModel.from_pretrained(MODEL_ID, { ...options, progress_callback })
+          this.tokenizer = await AutoTokenizer.from_pretrained(MODEL_ID, { progress_callback })
+          this.processor = await AutoProcessor.from_pretrained(MODEL_ID, { progress_callback })
+          this.textModel = await SiglipTextModel.from_pretrained(MODEL_ID, { ...options, progress_callback })
+          this.visionModel = await SiglipVisionModel.from_pretrained(MODEL_ID, { ...options, progress_callback })
+        } catch (error) {
+          // Сбрасываем promise, чтобы загрузку модели можно было повторить без перезапуска окна
+          this.loading = null
+          throw error
+        }
       })()
     }
     return this.loading
@@ -88,6 +94,12 @@ self.addEventListener('message', async (event: MessageEvent) => {
     }
   } catch (error) {
     console.error(error)
-    self.postMessage({ type: 'error', requestId, data: String(error) })
+    if (type === 'init') {
+      self.postMessage({ type: 'init_error', data: String(error) })
+    } else if (type === 'texts') {
+      self.postMessage({ type: 'texts_error', data: { descriptions: data as string[], message: String(error) } })
+    } else {
+      self.postMessage({ type: 'error', requestId, data: String(error) })
+    }
   }
 })
